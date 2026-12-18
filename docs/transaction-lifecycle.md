@@ -560,6 +560,30 @@ Worst case (slow user + max poll lags)   ~72 s
 
 ## Further Reading
 
+## Worked trace: a delayed application
+
+This fictional example follows contributor `G...EXAMPLE`, organization
+`sample-org`, and issue `42`. It illustrates which evidence distinguishes an
+application, an assignment, a pending transaction, and an indexing delay.
+
+| Stage | Observable evidence | Interpretation |
+|---|---|---|
+| Prepare | The UI requests an unsigned transaction through `POST /api/transactions/apply`; the root API validates the input and simulates the contract call. | A returned XDR is only a prepared transaction. No application exists yet. |
+| Wallet approval | Freighter is asked to sign the XDR for the configured network. | If the user rejects or closes the request, no transaction is submitted and contract state is unchanged. |
+| Submit | The browser sends signed XDR to `POST /api/transactions/submit`; the response includes a transaction hash/status. | `PENDING` means broadcast/awaiting inclusion, not a confirmed application. Do not submit a duplicate while the result is unresolved. |
+| Ledger result | Soroban RPC `getTransaction(hash)` reports success or a contract error after ledger execution. | On success, `apply_for_issue` records the pending application and emits the `applied` contract event. On failure, the application was not created. |
+| Index | `src/eventIndexer.ts` reads the event and writes its normalized record to `contract_events`, deduplicated by ledger, transaction hash, and event index. | A confirmed application may exist on-chain before its event appears in the API or dashboard. |
+| UI refresh | The frontend refreshes event/application data through the API and displays the updated state. | An application is not an assignment; only a later maintainer action creates an assignment. |
+
+For a report, record the network, organization and issue IDs, transaction hash,
+ledger result, and the latest indexer ledger shown by the health/metrics
+endpoints. Compare the result with the read-only contract checks described in
+the [contributor guide](contributor-guide.md#8-checking-application-status).
+If the ledger result is still pending, wait for its final result. If it failed,
+resolve the reported error before retrying. If it succeeded but the event is
+missing, follow the indexer recovery guidance; do not send another application
+transaction simply because the dashboard has not caught up.
+
 - [Soroban transaction lifecycle (Stellar docs)](https://developers.stellar.org/docs/learn/fundamentals/transactions/transaction-lifecycle)
 - [simulateTransaction RPC method](https://developers.stellar.org/docs/data/rpc/api-reference/methods/simulateTransaction)
 - [getEvents RPC method](https://developers.stellar.org/docs/data/rpc/api-reference/methods/getEvents)

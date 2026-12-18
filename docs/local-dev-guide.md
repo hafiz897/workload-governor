@@ -244,23 +244,70 @@ npm run dev
 
 ## Environment Variables Reference
 
-| Variable | File | Description |
-|---|---|---|
-| `DATABASE_URL` | `backend/.env` | PostgreSQL connection string |
-| `REDIS_URL` | `backend/.env` | Redis connection string |
-| `CONTRACT_ID` | `backend/.env` | Deployed contract address |
-| `GITHUB_TOKEN` | `backend/.env` | GitHub PAT for issues sync |
-| `JWT_SECRET` | `backend/.env` | Min 32-char secret for JWT signing |
-| `VITE_API_URL` | `frontend/.env` | Backend base URL (no trailing slash) |
-| `VITE_CONTRACT_ID` | `frontend/.env` | Same contract address as backend |
-| `VITE_STELLAR_NETWORK` | `frontend/.env` | `testnet` or `mainnet` |
-| `VITE_STELLAR_RPC_URL` | `frontend/.env` | Soroban RPC endpoint |
-| `VITE_STELLAR_HORIZON_URL` | `frontend/.env` | Horizon REST endpoint |
-| `POSTGRES_USER` | `.env` | Postgres superuser (default: `postgres`) |
-| `POSTGRES_PASSWORD` | `.env` | Postgres password (default: `postgres`) |
-| `POSTGRES_DB` | `.env` | Database name (default: `workload_governor`) |
+The root API reads the repository-root `.env`; the browser build reads
+`frontend/.env`. Defaults below come from the current code unless the row says
+the value is required. After changing a server value, restart that process.
+Restart the frontend dev server or rebuild after changing a `VITE_` value.
 
-See `backend/.env.example` and `frontend/.env.example` for all available variables.
+### Root API and event indexer (`src/`)
+
+| Variable | Required/default | Consumer and restart behavior |
+|---|---|---|
+| `PORT` | Optional; `3000` | `src/index.ts`; restart the root API |
+| `NODE_ENV` | Optional; `.env.example` uses `development` | Error redaction, CORS/security, and database SSL behavior; restart the root API |
+| `CORS_ORIGINS` | Optional; `http://localhost:5173` | Allowed browser origins in `src/app.ts`; comma-separated; restart the root API |
+| `DATABASE_URL` | Required for the local PostgreSQL setup; no application connection-string fallback | Root API and migrations; restart after changing it |
+| `DB_POOL_MIN`, `DB_POOL_MAX` | Optional; `2`, `20` | Root API PostgreSQL pool size; restart after changing |
+| `DB_IDLE_TIMEOUT` | Optional; `30000` ms | Idle PostgreSQL connection timeout; restart after changing |
+| `DB_CONNECTION_TIMEOUT` | Optional; `5000` ms. Legacy alias: `DB_ACQUIRE_TIMEOUT` | PostgreSQL connection acquisition timeout; restart after changing |
+| `REDIS_HOST`, `REDIS_PORT` | Optional; `localhost`, `6379` | Root API cache connection; restart after changing |
+| `CONTRACT_ID` | Required for real contract operations; unset code fallback is a placeholder | Contract reads, writes, and event indexer; use the same deployed contract as the frontend |
+| `SOROBAN_RPC_URL` | Optional; public testnet RPC in code; root `.env.example` selects local port `8000` | Contract operations and event indexer; restart after changing |
+| `STELLAR_NETWORK_PASSPHRASE` | Optional; testnet passphrase in code; root `.env.example` selects standalone | Transaction build and XDR verification; must match the selected network |
+| `STELLAR_HORIZON_URL` | Optional; testnet Horizon URL | Account and ledger lookups; restart after changing |
+| `ADMIN_TOKEN` | Required only for protected admin routes | Admin API authorization; keep secret and restart after rotation |
+| `GITHUB_TOKEN` | Optional; required for authenticated GitHub sync or higher API limits | GitHub integration; keep secret and restart after changing |
+| `GITHUB_WEBHOOK_SECRET` | Required only when accepting GitHub webhooks | Webhook signature verification; keep secret and restart after rotation |
+| `METRICS_TOKEN` | Optional | If set, `/metrics` requires a bearer token; keep secret and restart after changing |
+| `GLOBAL_COUNT_TTL` | Optional; `30` seconds | Contributor-count cache; restart after changing |
+| `READ_REPLICA_URL` | Optional; unset disables replica lag checks | Health diagnostics; keep credentials secret and restart after changing |
+| `REPLICA_LAG_THRESHOLD_BYTES` | Optional; `50000000` | Health diagnostics for the read replica; restart after changing |
+| `API_KEY_ROTATION_GRACE_HOURS` | Optional; `1` hour | API-key rotation behavior; restart after changing |
+
+### Frontend (`frontend/`)
+
+| Variable | Required/default | Browser exposure and reload behavior |
+|---|---|---|
+| `VITE_API_URL` | Required by the example configuration; `http://localhost:3000` | Public API base URL. Use no trailing slash. Rebuild or restart Vite after changing. |
+| `VITE_CONTRACT_ID` | Required by the example configuration | Public deployed contract address; must match the API. Rebuild or restart Vite. |
+| `VITE_STELLAR_NETWORK` | Example default: `testnet` | Public network selector; rebuild or restart Vite. |
+| `VITE_STELLAR_RPC_URL` | Example default: testnet Soroban RPC | Public RPC endpoint; rebuild or restart Vite. |
+| `VITE_STELLAR_HORIZON_URL` | Example default: testnet Horizon | Public Horizon endpoint; rebuild or restart Vite. |
+| `VITE_GITHUB_CLIENT_ID` | Optional; only for OAuth sign-in | Public OAuth client ID; rebuild or restart Vite. Never place an OAuth client secret here. |
+| `VITE_ENABLE_ORG_SELECTOR` | Optional; example default `false` | Public feature flag; rebuild or restart Vite. |
+| `VITE_SENTRY_DSN` | Optional | Public ingest DSN; rebuild or restart Vite. |
+
+Every `VITE_` value is compiled into browser-delivered code and must be treated
+as public. Do not put passwords, private keys, bearer tokens, or server-side
+secrets in `frontend/.env`. `NetworkBanner.tsx` also contains legacy
+`NEXT_PUBLIC_*` fallbacks; the active Vite source should use `VITE_` settings.
+
+### Compose and support packages
+
+| Variable | File and default | Consumer and restart behavior |
+|---|---|---|
+| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_PORT` | Root `.env`; example values are local development defaults | Docker Compose PostgreSQL. These are local credentials; replace them outside a disposable development environment and restart the container after changes. |
+| `REDIS_PORT` | Root `.env`; `6379` | Docker Compose Redis port; restart the container after changes. |
+| `HORIZON_URL`, `REDIS_URL`, `SOROBAN_SOURCE_SECRET`, `XRAY_ENABLED`, `SERVICE_NAME`, `LOG_LEVEL` | `backend/.env.example`; defaults and conditional requirements are documented there | `backend/src/` health/tracing support package. Its package manifest does not declare a standalone start command; do not confuse these with the root API configuration. `SOROBAN_SOURCE_SECRET` is private and must never be exposed to the browser. |
+
+Use the checked-in `.env.example`, `backend/.env.example`, and
+`frontend/.env.example` as the source for current sample values. Local `.env`
+files are configuration inputs and must not be committed.
+For a missing `DATABASE_URL`, see [database troubleshooting](#3-backend-exits-with-relation-does-not-exist).
+For a missing or incorrect frontend API URL, see
+[frontend API troubleshooting](#4-frontend-shows-network-error--api-calls-fail).
+For network or RPC mismatches, see
+[Freighter troubleshooting](#5-freighter-shows-invalid-network-or-transactions-simulate-but-never-submit).
 
 ---
 

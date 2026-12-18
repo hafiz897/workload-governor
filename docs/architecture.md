@@ -127,6 +127,25 @@ component, its responsibility, and how the components interact.
 | Container | Docker | — |
 | IaC | Terraform | — |
 
+## Source tree and entry points
+
+Several source trees have similar names. Use the manifest beside the runtime
+you are changing; the repository root contains both the TypeScript API and the
+canonical Rust contract.
+
+| Source | Entry point and manifest | Runtime/build responsibility | Generated output |
+|---|---|---|---|
+| Root API | `src/index.ts`; root `package.json` and `tsconfig.json` | Express API, database migrations, event indexer; `npm run dev` runs from the repository root | `dist/` JavaScript and declarations; generated, do not edit |
+| Canonical contract | `src/lib.rs`; root `Cargo.toml` | `workload-governor` workspace crate; build from the repository root with `cargo build --release --target wasm32v1-none -p workload-governor` | `target/wasm32v1-none/release/workload_governor.wasm`; generated, do not edit |
+| Contract wrapper | `contracts/src/lib.rs`; `contracts/Cargo.toml` | Re-exports the root contract for tooling that expects a dedicated `contracts` package; it does not contain a second implementation | Cargo output under the workspace `target/`; generated, do not edit |
+| Frontend source | `frontend/src/main.tsx`; `frontend/vite.config.ts` | React SPA and Vite configuration; source components are under `frontend/src/components/` and pages under `frontend/src/pages/` | Vite output is normally `frontend/dist/`; generated, do not edit |
+| Frontend package commands | `frontend/package.json`; `frontend/next.config.js` | The manifest currently declares `next dev/build/start` while the source entry and Vite config describe a Vite SPA. Check this mismatch before relying on a package script for a frontend change. | Next.js output, if those scripts are used, is `.next/`; generated, do not edit |
+| Backend support package | `backend/src/app.ts`; `backend/package.json` and `backend/tsconfig.json` | Small health/tracing service code. Its package manifest currently declares a test script only, not a standalone dev/build/start command. | TypeScript output would be generated under its configured `outDir`; do not edit generated files |
+
+When changing runtime behavior, update the source tree that owns that runtime,
+not a similarly named compatibility or generated directory. Commands in this
+guide use the repository root unless their working directory is stated.
+
 ---
 
 ## User Journey: Apply for Issue

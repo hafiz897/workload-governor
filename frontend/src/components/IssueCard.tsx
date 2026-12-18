@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 
 /** Issue status values */
 export type IssueStatus = "open" | "applied" | "assigned" | "completed";
@@ -7,6 +7,8 @@ export interface IssueCardProps {
   id: string;
   org: string;
   title: string;
+  /** Repository labels in their original order. */
+  labels?: Array<string | { name: string; color?: string }>;
   status: IssueStatus;
   /** When true the Apply button is disabled and a tooltip explains the cap. */
   globalCapReached?: boolean;
@@ -24,9 +26,12 @@ const STATUS_LABEL: Record<IssueStatus, string> = {
 };
 
 const CAP_MSG = "You have reached the maximum 15 pending applications";
+const LABEL_PREVIEW_LIMIT = 3;
 
-export function IssueCard({ id, org, title, status, globalCapReached = false, onApply, onWithdraw, onApplyError }: IssueCardProps) {
+export function IssueCard({ id, org, title, labels = [], status, globalCapReached = false, onApply, onWithdraw, onApplyError }: IssueCardProps) {
   const [busy, setBusy] = useState(false);
+  const [labelsExpanded, setLabelsExpanded] = useState(false);
+  const labelsId = useId();
   /**
    * Optimistic status: set immediately on Apply click so the UI reflects
    * the pending state before the blockchain transaction resolves (3-6 s).
@@ -63,6 +68,8 @@ export function IssueCard({ id, org, title, status, globalCapReached = false, on
 
   const capMsgId = `global-cap-msg-${id}`;
   const applyDisabled = busy || globalCapReached;
+  const hiddenLabelCount = Math.max(0, labels.length - LABEL_PREVIEW_LIMIT);
+  const visibleLabels = labelsExpanded ? labels : labels.slice(0, LABEL_PREVIEW_LIMIT);
 
   return (
     <article className={`issue-card issue-card--${displayStatus}`} aria-label={`Issue: ${title}`}>
@@ -78,6 +85,29 @@ export function IssueCard({ id, org, title, status, globalCapReached = false, on
       </div>
 
       <h3 className="issue-card__title">{title}</h3>
+
+      {labels.length > 0 && (
+        <div className="issue-card__labels" role="group" aria-label="Issue labels">
+          <ul className="issue-card__label-list" id={labelsId}>
+            {visibleLabels.map((label, index) => {
+              const name = typeof label === "string" ? label : label.name;
+              return <li className="issue-card__label" key={`${name}-${index}`}>{name}</li>;
+            })}
+          </ul>
+          {hiddenLabelCount > 0 && (
+            <button
+              type="button"
+              className="issue-card__label-disclosure"
+              aria-expanded={labelsExpanded}
+              aria-controls={labelsId}
+              aria-label={labelsExpanded ? "Show fewer issue labels" : `Show ${hiddenLabelCount} more issue label${hiddenLabelCount === 1 ? "" : "s"}`}
+              onClick={() => setLabelsExpanded((expanded) => !expanded)}
+            >
+              {labelsExpanded ? "Show fewer" : `+${hiddenLabelCount} more`}
+            </button>
+          )}
+        </div>
+      )}
 
       <div className="issue-card__actions">
         {displayStatus === "open" && (
